@@ -7,7 +7,6 @@ constexpr uint8_t PIN_SCL    = 22;
 constexpr uint8_t PIN_ENC_A  = 32;   // CLK
 constexpr uint8_t PIN_ENC_B  = 33;   // DT
 constexpr uint8_t PIN_ENC_SW = 25;   // push switch, wake pin
-constexpr uint8_t PIN_IR     = 26;
 constexpr uint8_t PIN_BUZZER = 27;
 
 // ---------- Hardware options ----------
