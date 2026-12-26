@@ -2,7 +2,7 @@
   flow32: distraction-free pomodoro tracker
   Built by Kamil
 
-  Libraries (Library Manager): U8g2, IRremoteESP8266 (2.9.0+)
+  Libraries (Library Manager): U8g2
   Board: ESP32 Dev Module
 */
 #include <Arduino.h>
@@ -18,7 +18,6 @@
 #include "input.h"
 #include "anim.h"
 #include "sound.h"
-#include "ir_freeze.h"
 #include "portal.h"
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE, PIN_SCL, PIN_SDA);
@@ -28,7 +27,7 @@ U8G2_SH1106_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE, PIN_SCL, PIN_SDA
 // =====================================================================
 enum class Screen : uint8_t {
   Boot, Home, Timer, Paused, ConfirmEnd, Done, Settings, PresetList, PresetEdit,
-  Stats, About, Portal, ConfirmErase, Freeze
+  Stats, About, Portal, ConfirmErase
 };
 enum class Phase : uint8_t { Work, ShortBreak, LongBreak };
 
@@ -58,7 +57,7 @@ bool screenOn = true;
 uint64_t lastInput = 0, lastUser = 0, screenOffAt = 0, doneAt = 0;
 uint8_t shiftX = 0, shiftY = 0;  // burn-in protection
 
-anim::Tween slideT, popupT, bootT, freezeT, flashT;
+anim::Tween slideT, popupT, bootT, flashT;
 int slideDir = 1;
 
 uint64_t nowMs() { return esp_timer_get_time() / 1000; }   // keeps counting in light sleep
@@ -185,8 +184,8 @@ void skipBlock() {
 // =====================================================================
 //  Input
 // =====================================================================
-const int SETTINGS_COUNT = 11;
-enum { S_SLEEP, S_BRIGHT, S_AUTO, S_BUZZ, S_PRESETS, S_STATS, S_PORTAL, S_FREEZE, S_ERASE, S_ABOUT, S_BACK };
+const int SETTINGS_COUNT = 10;
+enum { S_SLEEP, S_BRIGHT, S_AUTO, S_BUZZ, S_PRESETS, S_STATS, S_PORTAL, S_ERASE, S_ABOUT, S_BACK };
 
 int wrap(int v, int n) { return ((v % n) + n) % n; }
 
@@ -208,8 +207,6 @@ void selectSetting() {
     case S_PRESETS: cursor = 0; listScroll = 0; go(Screen::PresetList); break;
     case S_STATS:  go(Screen::Stats); break;
     case S_PORTAL: if (portal::start()) go(Screen::Portal); break;
-    case S_FREEZE: ir::freeze();              // sent first, so skipping never cancels it
-                   freezeT.play(2200); sound::play(SND_FREEZE); go(Screen::Freeze); break;
     case S_ERASE:  cursor = 0; go(Screen::ConfirmErase); break;
     case S_ABOUT:  go(Screen::About); break;
     case S_BACK:   goHome(); break;
@@ -330,13 +327,6 @@ void handleInput() {
   // Skip whatever is animating, then carry out the action.
   anim::skipAll();
   if (screen == Screen::Boot) { goHome(); anim::skipAll(); }
-  if (screen == Screen::Freeze) {        // any input jumps out of the cutscene
-    openSettings(S_FREEZE);
-    anim::skipAll();
-    if (b != Btn::None) input::swallowPress();
-    if (rot) onRotate(rot);
-    return;
-  }
   if (rot) onRotate(rot);
   if (b == Btn::Click) onClick();
   else if (b == Btn::Long) onLong();
@@ -519,7 +509,7 @@ void drawList(const char* title, int count, RowFn row) {
 
 void settingsRow(int i, char* label, char* value, size_t n) {
   static const char* const NAMES[SETTINGS_COUNT] = {"Sleep after", "Brightness", "Auto-start",
-    "Buzzer", "Edit presets", "Stats", "Web portal", "Freeze Ray", "Erase history", "About", "Back"};
+    "Buzzer", "Edit presets", "Stats", "Web portal", "Erase history", "About", "Back"};
   strcpy(label, NAMES[i]);
   if (i == S_SLEEP) snprintf(value, n, "%s", SLEEP_NAMES[cfg.sleepIdx]);
   if (i == S_BRIGHT) snprintf(value, n, "%s", BRIGHT_NAMES[cfg.brightIdx]);
@@ -576,41 +566,6 @@ void drawPortal() {
   centered(62, "press to close");
 }
 
-// Charge-up, beam, then frost creeping over the screen.
-void drawFreeze() {
-  float p = freezeT.linear();
-  if (p < 0.3f) {
-    int r = 2 + (int)(p / 0.3f * 10);
-    oled.drawCircle(20 + shiftX, 32 + shiftY, r);
-    oled.drawDisc(20 + shiftX, 32 + shiftY, r / 3);
-    fontSmall();
-    text(44, 36, "Charging...");
-  } else if (p < 0.6f) {
-    int len = (int)((p - 0.3f) / 0.3f * 120);
-    oled.drawDisc(8 + shiftX, 32 + shiftY, 6);
-    box(12, 29, len, 6);
-    for (int x = 16; x < len; x += 12) {
-      int j = (millis() / 40 + x) % 2 ? -7 : 6;
-      box(x, 32 + j, 3, 1);
-      box(x + 1, 31 + j, 1, 3);
-    }
-  } else {
-    float k = min(1.0f, (p - 0.6f) / 0.3f);
-    int flakes = (int)(k * 26);
-    for (int i = 0; i < flakes; i++) {          // fixed pseudo-random positions
-      int x = (i * 47 + 5) % 120 + 3, y = (i * 29 + 7) % 58 + 3, s = 2 + i % 2;
-      oled.drawLine(x - s + shiftX, y + shiftY, x + s + shiftX, y + shiftY);
-      oled.drawLine(x + shiftX, y - s + shiftY, x + shiftX, y + s + shiftY);
-      oled.drawPixel(x - 1 + shiftX, y - 1 + shiftY);
-      oled.drawPixel(x + 1 + shiftX, y + 1 + shiftY);
-    }
-    oled.setDrawColor(0); box(24, 20, 80, 22); oled.setDrawColor(1);
-    frame(24, 20, 80, 22);
-    fontTitle();
-    centered(37, "Frozen!");
-  }
-}
-
 void render() {
   uint32_t minute = millis() / 60000;
   shiftX = minute % 2;
@@ -631,7 +586,6 @@ void render() {
     case Screen::About:      drawAbout(); break;
     case Screen::Portal:     drawPortal(); break;
     case Screen::ConfirmErase: drawConfirm("Erase history?", "This can't be undone", "Keep", "Erase"); break;
-    case Screen::Freeze:     drawFreeze(); break;
   }
   if (screen == Screen::Done && flashT.running() && ((int)(flashT.linear() * 8) % 2 == 0)) {
     oled.setDrawColor(2);                        // XOR flash
@@ -668,7 +622,7 @@ void lightSleep(uint64_t ms) {
 
 void powerManagement() {
   uint64_t now = nowMs();
-  bool busyScreen = screen == Screen::Boot || screen == Screen::Freeze;
+  bool busyScreen = screen == Screen::Boot;
 
   if (screenOn) {
     if (!busyScreen && now - lastInput > (uint64_t)SLEEP_SECS[cfg.sleepIdx] * 1000) sleepScreen();
@@ -713,7 +667,6 @@ void updateEvents() {
     endSession();
   }
   if (screen == Screen::Boot && !bootT.running()) goHome();
-  if (screen == Screen::Freeze && !freezeT.running()) openSettings(S_FREEZE);
 
   if (portal::timedOut()) {
     portal::stop();
@@ -729,7 +682,6 @@ void setup() {
 
   store::begin();
   sound::begin();
-  ir::begin();
   input::begin();
   if (fromSleep) input::swallowPress();
 
