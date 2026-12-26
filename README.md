@@ -3,7 +3,7 @@ Built by Kamil
 
 ## Install
 1. Arduino IDE, "esp32 by Espressif Systems" board package, board **ESP32 Dev Module**.
-2. Library Manager: **U8g2** and **IRremoteESP8266** (2.9.0).
+2. Library Manager: **U8g2**
 3. Keep every file in one folder named `flow32`, open `flow32.ino`, upload.
    Default partition scheme (with SPIFFS) is needed: history lives there.
 
@@ -12,9 +12,8 @@ Built by Kamil
 |---|---|
 | OLED SCK / SDA | GPIO 22 / 21 |
 | Encoder CLK / DT / SW | GPIO 32 / 33 / 25 |
-| IR SIG | GPIO 26 |
 | Buzzer + (or module SIG) | GPIO 27 |
-Buzzer minus goes to GND. A buzzer drawing more than about 20 mA, or a bare IR LED, needs a transistor.
+Buzzer minus goes to GND. A buzzer drawing more than about 20 mA needs a transistor.
 
 ## Controls
 - Home: turn to pick a preset, press to start, hold for Settings.
