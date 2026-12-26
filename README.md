@@ -1,5 +1,4 @@
-# flow32
-Built by Kamil
+# Flow32
 
 ## Install
 1. Arduino IDE, "esp32 by Espressif Systems" board package, board **ESP32 Dev Module**.
